@@ -1,0 +1,29 @@
+# demo.sh sets the working directory and binds the public-facing IPv4 socket.
+dev espvpn0
+dev-type tun
+proto udp4
+port 1194
+topology subnet
+server 10.78.0.0 255.255.255.248 nopool
+client-config-dir ccd
+ccd-exclusive
+max-clients 4
+ca ca.crt
+cert server.crt
+key server.key
+dh none
+remote-cert-tls client
+verify-x509-name esp-board name
+tls-version-min 1.2
+tls-version-max 1.2
+tls-cipher TLS-ECDHE-ECDSA-WITH-AES-128-GCM-SHA256
+tls-auth ta.key 0
+auth SHA256
+data-ciphers AES-256-GCM
+allow-compression no
+disable-dco
+tun-mtu 1280
+keepalive 10 60
+status status.txt 5
+status-version 3
+verb 3

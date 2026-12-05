@@ -1,0 +1,145 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  platformio:
+    outputs:
+      commit: ${{ steps.package.outputs.commit }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install PlatformIO
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pio"
+          "$RUNNER_TEMP/pio/bin/pip" install platformio==6.1.18
+          echo "$RUNNER_TEMP/pio/bin" >> "$GITHUB_PATH"
+      - name: Test profile import
+        run: python3 -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Test TCP lifecycle and clock handling
+        run: sh tests/run_native.sh
+      - name: Prepare a disposable build profile
+        run: |
+          python3 tests/fixture_profile.py "$RUNNER_TEMP/profile"
+          python3 tools/import_openvpn.py "$RUNNER_TEMP/profile" --endpoint 203.0.113.10
+          python3 - <<'PY'
+          from pathlib import Path
+          example = Path("examples/Basic/secrets.example.h").read_text()
+          Path("examples/Basic/secrets.h").write_text(example.replace('ssid[] = ""', 'ssid[] = "build-test"'))
+          PY
+      - name: Build the PlatformIO example
+        run: pio run -e basic
+      - name: Package the Arduino library
+        run: |
+          cp examples/Basic/openvpn.secrets.h examples/Basic/build-profile.example.h
+          python3 tools/package_arduino.py --cache .pio/openvpn-headers
+          python3 - <<'PY'
+          import subprocess
+          from zipfile import ZipFile
+          public = set(subprocess.check_output(["git", "ls-files", "examples"], text=True).splitlines())
+          with ZipFile("dist/ESP32OpenVPN.zip") as package:
+              shipped = {name.removeprefix("ESP32OpenVPN/") for name in package.namelist()
+                         if name.startswith("ESP32OpenVPN/examples/")}
+          assert shipped == public, shipped ^ public
+          PY
+      - name: Check package version
+        id: package
+        run: |
+          version=$(jq -er '.version' library.json)
+          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::Expected a package version of the form X.Y.Z, got $version"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" == [vV]* && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $version"
+            exit 1
+          fi
+          archive="dist/ESP32OpenVPN.zip"
+          grep -Fx "version=$version" library.properties
+          unzip -p "$archive" ESP32OpenVPN/library.properties | grep -Fx "version=$version"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Save the installable library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ESP32OpenVPN
+          path: dist/ESP32OpenVPN.zip
+          if-no-files-found: error
+
+  arduino:
+    needs: platformio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ESP32OpenVPN
+          path: dist
+      - uses: arduino/setup-arduino-cli@b3cda96fddef6af6c56b4c5efb5c47e2357935db # v2.1.0
+        with:
+          version: 1.6.0
+      - name: Make room for ESP32 toolchains
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+      - name: Install Arduino-ESP32
+        run: |
+          arduino-cli core update-index --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core install esp32:esp32@3.3.12 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - name: Prepare a disposable build profile
+        run: |
+          python3 -m zipfile -e dist/ESP32OpenVPN.zip "$RUNNER_TEMP/arduino-library"
+          python3 tests/fixture_profile.py "$RUNNER_TEMP/profile"
+          python3 tools/import_openvpn.py "$RUNNER_TEMP/profile" --endpoint 203.0.113.10 --header "$RUNNER_TEMP/arduino-library/ESP32OpenVPN/examples/Basic/openvpn.secrets.h"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          example = Path(os.environ["RUNNER_TEMP"]) / "arduino-library/ESP32OpenVPN/examples/Basic"
+          template = (example / "secrets.example.h").read_text()
+          (example / "secrets.h").write_text(template.replace('ssid[] = ""', 'ssid[] = "build-test"'))
+          PY
+      - name: Build the Arduino IDE example
+        run: >-
+          arduino-cli compile
+          --fqbn esp32:esp32:esp32:PartitionScheme=huge_app
+          --library "$RUNNER_TEMP/arduino-library/ESP32OpenVPN"
+          "$RUNNER_TEMP/arduino-library/ESP32OpenVPN/examples/Basic"
+
+  release:
+    if: (github.event_name == 'push' && github.event.created && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+    needs: [platformio, arduino]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ESP32OpenVPN
+          path: dist
+      - name: Publish the verified ZIP
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILT_COMMIT: ${{ needs.platformio.outputs.commit }}
+        run: |
+          tag_commit=$(gh api "repos/$GH_REPO/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$tag_commit" != "$BUILT_COMMIT" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME no longer points to the verified commit"
+            exit 1
+          fi
+          archive="ESP32OpenVPN-${GITHUB_REF_NAME#v}.zip"
+          mv ESP32OpenVPN.zip "$archive"
+          sha256sum "$archive" > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" "$archive" SHA256SUMS --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes "Install \`$archive\` with Sketch → Include Library → Add .ZIP Library."

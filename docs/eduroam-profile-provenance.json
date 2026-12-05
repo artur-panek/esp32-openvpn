@@ -1,0 +1,26 @@
+{
+  "source": "https://cat.eduroam.org/user/API.php?action=downloadInstaller&device=eap-generic&profile=3414",
+  "discovery_source": "https://discovery.eduroam.app/v3/discovery.json",
+  "retrieved_date": "2026-11-18",
+  "profile_sha256": "9de59f4bad20e94ebf5d438bbb159166ebeb25eeced2cda847dbf3ae75e5b2aa",
+  "server_names": [
+    "radius-tm.local.thomasmore.be"
+  ],
+  "outer_identity": [
+    "anonymous@thomasmore.be"
+  ],
+  "certificates": [
+    {
+      "file": "tm-offline-root-ca.pem",
+      "der_sha256": "d00d8fe5708969584cc39cfba6e66295da36cb3714d2037116efc27270ae6acb",
+      "pem_sha256": "3021a67a51d85d5e6ea4333d3a4607aac69a3faf8bc9f5ed86f7faf9fca0b8bb",
+      "openssl": "subject=CN=TM Offline Root CA\nissuer=CN=TM Offline Root CA\nnotBefore=Jun  2 08:28:05 2017 GMT\nnotAfter=Jun  2 08:38:04 2037 GMT\nsha256 Fingerprint=D0:0D:8F:E5:70:89:69:58:4C:C3:9C:FB:A6:E6:62:95:DA:36:CB:37:14:D2:03:71:16:EF:C2:72:70:AE:6A:CB\n"
+    },
+    {
+      "file": "tm-issuing-ca.pem",
+      "der_sha256": "8f6c9d2f25b6fc7222495d5a004f5d0874b66114dc638594365bf09faa323741",
+      "pem_sha256": "e4b3ada0282e992b72959df0a602b411cd30eda7b1b91f721b34d8410e64944c",
+      "openssl": "subject=DC=be, DC=thomasmore, DC=local, CN=TM issuing CA\nissuer=CN=TM Offline Root CA\nnotBefore=Jun 13 15:00:45 2017 GMT\nnotAfter=Jun 13 15:10:45 2032 GMT\nsha256 Fingerprint=8F:6C:9D:2F:25:B6:FC:72:22:49:5D:5A:00:4F:5D:08:74:B6:61:14:DC:63:85:94:36:5B:F0:9F:AA:32:37:41\n"
+    }
+  ]
+}

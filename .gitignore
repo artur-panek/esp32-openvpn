@@ -1,0 +1,13 @@
+.pio/
+.cache/
+dist/
+__pycache__/
+*.pyc
+secrets.h
+*.secrets.h
+*.local.h
+time_config.h
+*.key
+*.ovpn
+build/
+server/runtime/
