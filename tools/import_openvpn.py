@@ -8,9 +8,11 @@ import ssl
 import tempfile
 
 
-def pem(path, kind):
+def pem(path, kind, *, multiple=False):
     data = path.read_text(encoding='ascii').strip()
     pattern = r"-----BEGIN (" + kind + r")-----\n[A-Za-z0-9+/=\n]+\n-----END \1-----"
+    if multiple:
+        pattern = r"(?:" + pattern + r"(?:\n+|$))+"
     if len(data) > 16384 or not re.fullmatch(pattern, data):
         raise ValueError("Invalid PEM in " + path.name)
     return data + "\n"
@@ -35,7 +37,7 @@ def build(directory, dst, endpoint, client, server, port, name, health_port):
     if len(raw) != 256 or not any(raw):
         raise ValueError("Expected a nonzero 2048-bit OpenVPN static key")
     keys = {
-        "ca": pem(directory / "ca.crt", "CERTIFICATE"),
+        "ca": pem(directory / "ca.crt", "CERTIFICATE", multiple=True),
         "cert": pem(directory / "client.crt", "CERTIFICATE"),
         "key": pem(directory / "client.key", "(?:RSA |EC )?PRIVATE KEY"),
         "tlsAuth": marker[0] + "\n",
