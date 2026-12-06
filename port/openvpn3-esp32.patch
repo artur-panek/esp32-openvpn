@@ -1,0 +1,241 @@
+diff --git a/openvpn/common/platform_name.hpp b/openvpn/common/platform_name.hpp
+index 25301ac..55a67b4 100644
+--- a/openvpn/common/platform_name.hpp
++++ b/openvpn/common/platform_name.hpp
+@@ -38,6 +38,8 @@ inline const char *platform_name()
+     return "linux";
+ #elif defined(OPENVPN_PLATFORM_FREEBSD)
+     return "FreeBSD";
++#elif defined(ESP_PLATFORM)
++    return "esp32";
+ #else
+     static_assert(false);
+ #endif
+diff --git a/openvpn/mbedtls/mbedtls_compat.hpp b/openvpn/mbedtls/mbedtls_compat.hpp
+index 29adaca..8904a12 100644
+--- a/openvpn/mbedtls/mbedtls_compat.hpp
++++ b/openvpn/mbedtls/mbedtls_compat.hpp
+@@ -16,6 +16,7 @@
+ #include <mbedtls/ctr_drbg.h>
+ #include <mbedtls/version.h>
+ #include <mbedtls/pem.h>
++#include <mbedtls/oid.h>
+ 
+ #if not defined(MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION)
+ #define MBEDTLS_ERR_SSL_BAD_PROTOCOL_VERSION MBEDTLS_ERR_SSL_BAD_HS_PROTOCOL_VERSION
+diff --git a/openvpn/mbedtls/pki/dh.hpp b/openvpn/mbedtls/pki/dh.hpp
+index abdd398..208fd88 100644
+--- a/openvpn/mbedtls/pki/dh.hpp
++++ b/openvpn/mbedtls/pki/dh.hpp
+@@ -32,6 +32,12 @@ class DH : public RC<thread_unsafe_refcount>
+   public:
+     typedef RCPtr<DH> Ptr;
+ 
++#ifndef MBEDTLS_DHM_C
++    DH() = default;
++    DH(const std::string &, const std::string &) { throw MbedTLSException("Finite-field DH is unavailable"); }
++    void parse(const std::string &, const std::string &) { throw MbedTLSException("Finite-field DH is unavailable"); }
++    std::string extract() const { throw MbedTLSException("Finite-field DH is unavailable"); }
++#else
+     DH()
+         : dhc(nullptr)
+     {
+@@ -110,6 +116,7 @@ class DH : public RC<thread_unsafe_refcount>
+ 
+     mbedtls_dhm_context *dhc;
+     std::string pem_dhc;
++#endif
+ };
+ } // namespace openvpn::MbedTLSPKI
+ 
+diff --git a/openvpn/mbedtls/ssl/sslctx.hpp b/openvpn/mbedtls/ssl/sslctx.hpp
+index c5a5799..fce9930 100644
+--- a/openvpn/mbedtls/ssl/sslctx.hpp
++++ b/openvpn/mbedtls/ssl/sslctx.hpp
+@@ -607,7 +607,7 @@ class MbedTLSContext : public SSLFactoryAPI
+         enum
+         {
+             // assumes that mbed TLS user-defined errors may start at -0x8000
+-            CT_WOULD_BLOCK = -0x8000,
++            CT_WOULD_BLOCK = MBEDTLS_ERR_SSL_WANT_READ,
+             CT_INTERNAL_ERROR = -0x8001
+         };
+ 
+@@ -618,7 +618,9 @@ class MbedTLSContext : public SSLFactoryAPI
+ 
+         void start_handshake() override
+         {
+-            mbedtls_ssl_handshake(ssl);
++            const int status = mbedtls_ssl_handshake(ssl);
++            if (status && status != MBEDTLS_ERR_SSL_WANT_READ && status != MBEDTLS_ERR_SSL_WANT_WRITE)
++                throw MbedTLSException("TLS handshake failed", status);
+         }
+ 
+         ssize_t write_cleartext_unbuffered(const void *data, const size_t size) override
+@@ -703,9 +705,12 @@ class MbedTLSContext : public SSLFactoryAPI
+             return "";
+         }
+ 
+-        bool export_keying_material(const std::string &label, unsigned char *, size_t size) override
++        bool export_keying_material(const std::string &label, unsigned char *out, size_t size) override
+         {
+-            return false; // not implemented in our mbed TLS implementation
++            if (!exported)
++                return false;
++            return mbedtls_ssl_tls_prf(export_prf, master, sizeof(master), label.c_str(),
++                                       handshake_randoms, sizeof(handshake_randoms), out, size) == 0;
+         }
+ 
+         bool did_full_handshake() override
+@@ -725,6 +730,7 @@ class MbedTLSContext : public SSLFactoryAPI
+ 
+         virtual ~SSL()
+         {
++            mbedtls_platform_zeroize(master, sizeof(master));
+             erase();
+         }
+ 
+@@ -780,6 +786,7 @@ class MbedTLSContext : public SSLFactoryAPI
+                     break;
+                 }
+                 mbedtls_ssl_conf_min_tls_version(sslconf, version);
++                mbedtls_ssl_conf_max_tls_version(sslconf, MBEDTLS_SSL_VERSION_TLS1_2);
+ 
+                 {
+                     // peer must present a valid certificate unless SSLConst::NO_VERIFY_PEER.
+@@ -857,8 +864,15 @@ class MbedTLSContext : public SSLFactoryAPI
+                     else
+                     {
+                         // set our own certificate, supporting chain (i.e. extra-certs), and private key
+-                        if (c.crt_chain && c.priv_key)
+-                            mbedtls_ssl_conf_own_cert(sslconf, c.crt_chain->get(), c.priv_key->get());
++                        if (c.crt_chain && c.priv_key) {
++                            status = mbedtls_pk_check_pair(&c.crt_chain->get()->pk, c.priv_key->get(),
++                                                          mbedtls_ctr_drbg_random, c.get_mbed_random_class()->get_ctr_drbg_ctx());
++                            if (status != 0)
++                                throw MbedTLSException("Client certificate and private key mismatch", status);
++                            status = mbedtls_ssl_conf_own_cert(sslconf, c.crt_chain->get(), c.priv_key->get());
++                            if (status != 0)
++                                throw MbedTLSException("Client credentials rejected", status);
++                        }
+                         else
+                             throw MbedTLSException("cert and/or private key is undefined");
+                     }
+@@ -867,9 +881,13 @@ class MbedTLSContext : public SSLFactoryAPI
+                 // set DH
+                 if (c.dh)
+                 {
++#ifdef MBEDTLS_DHM_C
+                     status = mbedtls_ssl_conf_dh_param_ctx(sslconf, c.dh->get());
+                     if (status < 0)
+                         throw MbedTLSException("error in ssl_set_dh_param_ctx", status);
++#else
++                    throw MbedTLSException("Finite-field DH is unavailable");
++#endif
+                 }
+ 
+                 // configure ciphertext buffers
+@@ -904,6 +922,7 @@ class MbedTLSContext : public SSLFactoryAPI
+                 // Apply the configuration to the SSL connection object
+                 if (mbedtls_ssl_setup(ssl, sslconf) < 0)
+                     throw MbedTLSException("mbedtls_ssl_setup failed");
++                mbedtls_ssl_set_export_keys_cb(ssl, cache_exporter, this);
+             }
+             catch (...)
+             {
+@@ -1061,6 +1080,28 @@ class MbedTLSContext : public SSLFactoryAPI
+             clear();
+         }
+ 
++        // RFC 5705 without an optional context. Only the negotiated TLS 1.2 PRF is eligible.
++        static void cache_exporter(void *ctx, mbedtls_ssl_key_export_type type,
++                                   const unsigned char *secret, size_t secret_len,
++                                   const unsigned char client[32], const unsigned char server[32],
++                                   mbedtls_tls_prf_types prf)
++        {
++            auto &self = *static_cast<SSL *>(ctx);
++            if (type != MBEDTLS_SSL_KEY_EXPORT_TLS12_MASTER_SECRET)
++                return;
++            if (secret_len != sizeof(self.master)
++                || (prf != MBEDTLS_SSL_TLS_PRF_SHA256 && prf != MBEDTLS_SSL_TLS_PRF_SHA384))
++                return;
++            std::memcpy(self.master, secret, secret_len);
++            std::memcpy(self.handshake_randoms, client, 32);
++            std::memcpy(self.handshake_randoms + 32, server, 32);
++            self.export_prf = prf;
++            self.exported = true;
++        }
++        unsigned char master[48]{};
++        unsigned char handshake_randoms[64]{};
++        mbedtls_tls_prf_types export_prf{};
++        bool exported = false;
+         mbedtls_ssl_context *ssl;       // underlying SSL connection object
+         MbedTLSPKI::PKContext epki_ctx; // external PKI context
+         RandomAPI::Ptr rng;             // random data source
+@@ -1102,8 +1143,7 @@ class MbedTLSContext : public SSLFactoryAPI
+ 
+     constexpr static bool support_key_material_export()
+     {
+-        /* mbed TLS 2.18+ can support RFC5705 but the API is painful to use */
+-        return false;
++        return true;
+     }
+ 
+ #ifdef UNIT_TEST
+@@ -1163,11 +1203,11 @@ class MbedTLSContext : public SSLFactoryAPI
+ 
+     bool verify_x509_cert_ku(const mbedtls_x509_crt *cert)
+     {
+-        if (mbedtls_x509_crt_has_ext_type(cert, MBEDTLS_OID_X509_EXT_EXTENDED_KEY_USAGE))
++        if (mbedtls_x509_crt_has_ext_type(cert, MBEDTLS_OID_X509_EXT_KEY_USAGE))
+         {
+             for (std::vector<unsigned int>::const_iterator i = config->ku.begin(); i != config->ku.end(); ++i)
+             {
+-                if (mbedtls_x509_crt_check_key_usage(cert, *i))
++                if (mbedtls_x509_crt_check_key_usage(cert, *i) == 0)
+                     return true;
+             }
+         }
+@@ -1232,6 +1272,27 @@ class MbedTLSContext : public SSLFactoryAPI
+         MbedTLSContext *self = ssl->parent;
+         bool fail = false;
+ 
++        // The Arduino-ESP32 SDK omits MBEDTLS_HAVE_TIME_DATE. Check every chain element.
++        const time_t now = std::time(nullptr);
++        struct tm utc{};
++        if (gmtime_r(&now, &utc) == nullptr || utc.tm_year < 124)
++            fail = true;
++        else
++        {
++            auto date_value = [](int y, int m, int d, int h, int min, int s) {
++                return (((((static_cast<uint64_t>(y) * 100 + m) * 100 + d) * 100 + h) * 100 + min) * 100 + s);
++            };
++            const auto current = date_value(utc.tm_year + 1900, utc.tm_mon + 1, utc.tm_mday,
++                                            utc.tm_hour, utc.tm_min, utc.tm_sec);
++            const auto cert_date = [&](const mbedtls_x509_time &v) {
++                return date_value(v.year, v.mon, v.day, v.hour, v.min, v.sec);
++            };
++            if (current < cert_date(cert->valid_from))
++                *flags |= MBEDTLS_X509_BADCERT_FUTURE;
++            if (current > cert_date(cert->valid_to))
++                *flags |= MBEDTLS_X509_BADCERT_EXPIRED;
++        }
++
+         // log status
+         if (self->config->flags & SSLConst::LOG_VERIFY_STATUS)
+             OVPN_LOG_INFO(status_string(cert, depth, flags));
+diff --git a/openvpn/ssl/proto.hpp b/openvpn/ssl/proto.hpp
+index db049b6..d7855ae 100644
+--- a/openvpn/ssl/proto.hpp
++++ b/openvpn/ssl/proto.hpp
+@@ -1160,8 +1160,8 @@ class ProtoContext : public logging::LoggingMixin<OPENVPN_DEBUG_PROTO,
+             if (supports_epoch_data)
+                 iv_proto |= IV_PROTO_DATA_EPOCH;
+ 
+-            if (CryptoAlgs::lookup("SHA256") != CryptoAlgs::NONE && CryptoAlgs::lookup("AES-256-CTR") != CryptoAlgs::NONE)
+-                iv_proto |= IV_PROTO_DYN_TLS_CRYPT;
++            // This constrained client uses only its configured tls-auth control channel.
++            iv_proto = IV_PROTO_DATA_V2 | IV_PROTO_REQUEST_PUSH;
+ 
+             if (SSLLib::SSLAPI::support_key_material_export())
+             {

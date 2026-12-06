@@ -1,0 +1,23 @@
+{
+  "name": "ESP32OpenVPN",
+  "version": "1.0.0",
+  "description": "OpenVPN client for the original ESP32.",
+  "authors": [{"name": "Artur Panek"}],
+  "license": "MIT",
+  "repository": {"type": "git", "url": "https://github.com/artur-panek/esp32-openvpn.git"},
+  "frameworks": ["arduino"],
+  "platforms": ["espressif32"],
+  "headers": ["ESP32OpenVPN.h"],
+  "export": {
+    "include": [
+      "src", "tools/*.py", "port/*.patch", "licenses", "THIRD_PARTY.md", "platformio.ini",
+      "examples/Basic/Basic.ino", "examples/Basic/build_opt.h", "examples/Basic/partitions.csv",
+      "examples/Basic/secrets.example.h", "examples/Basic/openvpn.example.h",
+      "examples/Eduroam/Eduroam.ino", "examples/Eduroam/build_opt.h", "examples/Eduroam/partitions.csv",
+      "examples/Eduroam/secrets.example.h", "examples/Eduroam/openvpn.example.h",
+      "examples/Eduroam/eduroam_profile.h", "examples/Eduroam/platformio.ini",
+      "server/*.example", "server/README.md", "server/demo.sh", "server/health.py", "docs/*.json"
+    ]
+  },
+  "build": {"extraScript": "tools/platformio_build.py"}
+}
