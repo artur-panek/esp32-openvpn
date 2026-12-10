@@ -141,5 +141,21 @@ jobs:
           archive="ESP32OpenVPN-${GITHUB_REF_NAME#v}.zip"
           mv ESP32OpenVPN.zip "$archive"
           sha256sum "$archive" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" "$archive" SHA256SUMS --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes "Install \`$archive\` with Sketch → Include Library → Add .ZIP Library."
+
+          notes=$(cat <<'EOF'
+          Maintenance release for Sidelobe Labs.
+
+          - Repository and package metadata now point to the Sidelobe Labs organisation.
+          - Documentation distinguishes the standalone VPN library from the optional Eduroam integration example.
+          - No changes to the VPN implementation or public API.
+
+          The Arduino IDE archive was built from the same commit that passed the PlatformIO and Arduino IDE checks.
+          EOF
+          )
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$archive" SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$archive" SHA256SUMS --verify-tag \
+              --title "ESP32OpenVPN $GITHUB_REF_NAME" --notes "$notes"
+          fi
