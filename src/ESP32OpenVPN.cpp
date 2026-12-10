@@ -18,7 +18,7 @@
 #include <lwip/tcpip.h>
 
 #if !CONFIG_IDF_TARGET_ESP32 || ESP_ARDUINO_VERSION != ESP_ARDUINO_VERSION_VAL(3, 3, 12)
-#error "ESP32OpenVPN 0.1 supports the original ESP32 with Arduino-ESP32 3.3.12."
+#error "ESP32OpenVPN currently requires the original ESP32 and Arduino-ESP32 3.3.12."
 #endif
 
 namespace {
