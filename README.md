@@ -28,7 +28,7 @@ platform_packages =
 board = esp32doit-devkit-v1
 framework = arduino
 board_build.partitions = partitions.csv
-lib_deps = https://github.com/sidelobe-labs/esp32-openvpn.git#v1.0.1
+lib_deps = https://github.com/sidelobe-labs/esp32-openvpn.git#v1.0.0
 ```
 
 Copy [partitions.csv](examples/Basic/partitions.csv) to the project root. The first build uses Python 3 and Git to fetch and patch the pinned headers. To build the included [Basic sketch](examples/Basic/Basic.ino), run `pio run -e basic` in this repository. For the [Eduroam sketch](examples/Eduroam/Eduroam.ino), clone [ESP32Eduroam](https://github.com/artur-panek/esp32-eduroam) alongside this repository and run `pio run -d examples/Eduroam`.
@@ -36,7 +36,7 @@ Copy [partitions.csv](examples/Basic/partitions.csv) to the project root. The fi
 ### Arduino IDE
 
 1. In Boards Manager, install **esp32 by Espressif Systems 3.3.12**. Select **ESP32 Dev Module** and **Huge APP (3MB No OTA/1MB SPIFFS)** for a board with 4 MB flash.
-2. Download [ESP32OpenVPN-1.0.1.zip](https://github.com/sidelobe-labs/esp32-openvpn/releases/download/v1.0.1/ESP32OpenVPN-1.0.1.zip) and install it through **Sketch → Include Library → Add .ZIP Library**. Use the release ZIP rather than GitHub's source archive; the release includes the required upstream headers.
+2. Download [ESP32OpenVPN-1.0.0.zip](https://github.com/sidelobe-labs/esp32-openvpn/releases/download/v1.0.0/ESP32OpenVPN-1.0.0.zip) and install it through **Sketch → Include Library → Add .ZIP Library**. Use the release ZIP rather than GitHub's source archive; the release includes the required upstream headers.
 3. Open **File → Examples → ESP32OpenVPN → Basic** and save a copy. Keep `build_opt.h` and `partitions.csv` beside the sketch. The **Eduroam** example also requires [ESP32Eduroam](https://github.com/artur-panek/esp32-eduroam).
 
 ## Configure the examples

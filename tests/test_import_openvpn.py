@@ -18,8 +18,10 @@ class ImportTests(unittest.TestCase):
     def setUpClass(cls):
         temp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(temp.cleanup)
-        cls.profile = Path(temp.name)
+        cls.profile = Path(temp.name) / "profile"
         create_profile(cls.profile)
+        cls.other_profile = Path(temp.name) / "other"
+        create_profile(cls.other_profile)
 
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
@@ -49,6 +51,40 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("203.0.113.10", self.header.read_text(encoding="ascii"))
         self.assertNotIn("PRIVATE KEY", result.stdout + result.stderr)
+
+    def test_ca_bundle(self):
+        bundle = (self.profile / "ca.crt").read_text(encoding="ascii")
+        bundle += (self.other_profile / "ca.crt").read_text(encoding="ascii")
+        (self.directory / "ca.crt").write_text(bundle, encoding="ascii")
+        result = self.run_import()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(bundle, self.header.read_text(encoding="ascii"))
+
+    def test_ca_bundle_length_includes_final_newline(self):
+        first = (self.profile / "ca.crt").read_text(encoding="ascii").strip()
+        last = (self.other_profile / "ca.crt").read_text(encoding="ascii").strip()
+        padding = "\n" * (16383 - len(first) - len(last))
+        ca = self.directory / "ca.crt"
+        ca.write_text(first + padding + last, encoding="ascii")
+        result = self.run_import()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(first + padding + last + "\n", self.header.read_text(encoding="ascii"))
+
+        self.header.write_bytes(b"existing header")
+        ca.write_text(first + padding + "\n" + last, encoding="ascii")
+        self.assert_rejected("Invalid PEM in ca.crt")
+
+    def test_ca_bundle_with_trailing_text(self):
+        bundle = (self.profile / "ca.crt").read_text(encoding="ascii")
+        bundle += (self.other_profile / "ca.crt").read_text(encoding="ascii")
+        (self.directory / "ca.crt").write_text(bundle + "invalid\n", encoding="ascii")
+        self.assert_rejected("Invalid PEM in ca.crt")
+
+    def test_ca_bundle_with_corrupt_certificate(self):
+        bundle = (self.profile / "ca.crt").read_text(encoding="ascii")
+        bundle += "-----BEGIN CERTIFICATE-----\nQUJD\n-----END CERTIFICATE-----\n"
+        (self.directory / "ca.crt").write_text(bundle, encoding="ascii")
+        self.assert_rejected("ca.crt must contain a readable CA certificate")
 
     def test_mismatched_client_key(self):
         shutil.copyfile(self.profile / "ca.key", self.directory / "client.key")
