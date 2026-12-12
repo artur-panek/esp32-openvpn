@@ -60,6 +60,20 @@ class ImportTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(bundle, self.header.read_text(encoding="ascii"))
 
+    def test_ca_bundle_length_includes_final_newline(self):
+        first = (self.profile / "ca.crt").read_text(encoding="ascii").strip()
+        last = (self.other_profile / "ca.crt").read_text(encoding="ascii").strip()
+        padding = "\n" * (16383 - len(first) - len(last))
+        ca = self.directory / "ca.crt"
+        ca.write_text(first + padding + last, encoding="ascii")
+        result = self.run_import()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(first + padding + last + "\n", self.header.read_text(encoding="ascii"))
+
+        self.header.write_bytes(b"existing header")
+        ca.write_text(first + padding + "\n" + last, encoding="ascii")
+        self.assert_rejected("Invalid PEM in ca.crt")
+
     def test_ca_bundle_with_trailing_text(self):
         bundle = (self.profile / "ca.crt").read_text(encoding="ascii")
         bundle += (self.other_profile / "ca.crt").read_text(encoding="ascii")

@@ -114,6 +114,21 @@ jobs:
           --library "$RUNNER_TEMP/arduino-library/ESP32OpenVPN"
           "$RUNNER_TEMP/arduino-library/ESP32OpenVPN/examples/Basic"
 
+      - name: Check out ESP32Eduroam
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: artur-panek/esp32-eduroam
+          ref: 2726260f9ba397ede6aef8a1176688af4f0955ab # v1.0.0
+          path: esp32-eduroam
+          persist-credentials: false
+      - name: Build the packaged Eduroam sketch
+        run: >-
+          arduino-cli compile
+          --fqbn esp32:esp32:esp32:PartitionScheme=huge_app
+          --library "$RUNNER_TEMP/arduino-library/ESP32OpenVPN"
+          --library "$GITHUB_WORKSPACE/esp32-eduroam"
+          "$RUNNER_TEMP/arduino-library/ESP32OpenVPN/examples/Eduroam"
+
   release:
     if: (github.event_name == 'push' && github.event.created && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')) || (github.event_name == 'workflow_dispatch' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     needs: [platformio, arduino]
@@ -141,5 +156,11 @@ jobs:
           archive="ESP32OpenVPN-${GITHUB_REF_NAME#v}.zip"
           mv ESP32OpenVPN.zip "$archive"
           sha256sum "$archive" > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" "$archive" SHA256SUMS --verify-tag \
-            --title "$GITHUB_REF_NAME" --notes "Install \`$archive\` with Sketch → Include Library → Add .ZIP Library."
+
+
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$archive" SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$archive" SHA256SUMS --verify-tag \
+              --title "ESP32OpenVPN $GITHUB_REF_NAME" --generate-notes
+          fi

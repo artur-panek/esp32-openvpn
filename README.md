@@ -1,15 +1,17 @@
 # ESP32OpenVPN
 
-[![Release](https://img.shields.io/github/v/release/artur-panek/esp32-openvpn.svg)](https://github.com/artur-panek/esp32-openvpn/releases/tag/v1.0.0)
+[![Release](https://img.shields.io/github/v/release/sidelobe-labs/esp32-openvpn.svg)](https://github.com/sidelobe-labs/esp32-openvpn/releases/latest)
 [![Arduino-ESP32](https://img.shields.io/badge/Arduino--ESP32-3.3.12-blue.svg)](https://github.com/espressif/arduino-esp32)
-[![CI](https://github.com/artur-panek/esp32-openvpn/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/artur-panek/esp32-openvpn/actions/workflows/verify.yml)
+[![CI](https://github.com/sidelobe-labs/esp32-openvpn/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/sidelobe-labs/esp32-openvpn/actions/workflows/verify.yml)
 [![Original code: MIT](https://img.shields.io/badge/original%20code-MIT-brightgreen.svg)](LICENSE)
 
 OpenVPN client for the original ESP32 using the Arduino-ESP32 framework **3.3.12**. Provides TCP connections to one private IPv4 peer. Wi-Fi must be in station mode and supply the default route.
 
-This came from the same class setup. Once the ESP32 was on eduroam, I wanted it to reach a service on my server. I packaged the VPN part separately so other students could use it without rebuilding the port.
+Maintained by [Sidelobe Labs](https://sidelobe.dev). The initial implementation was written by Artur Panek.
 
-[Project page](https://artur.panek.tech/work/esp32-openvpn/) · [ESP32Eduroam](https://github.com/artur-panek/esp32-eduroam) · [Engineering note: the clock problem](https://artur.panek.tech/notes/esp32-eduroam-clock/)
+The first working version came out of a university project: an ESP32 needed to reach a service on a private network. The VPN client was separated from that application so it could be reused on other devices and projects.
+
+The optional Eduroam example uses [ESP32Eduroam](https://github.com/artur-panek/esp32-eduroam), a separate library maintained outside this repository.
 
 ## Installation
 
@@ -26,7 +28,7 @@ platform_packages =
 board = esp32doit-devkit-v1
 framework = arduino
 board_build.partitions = partitions.csv
-lib_deps = https://github.com/artur-panek/esp32-openvpn.git#v1.0.0
+lib_deps = https://github.com/sidelobe-labs/esp32-openvpn.git#v1.0.0
 ```
 
 Copy [partitions.csv](examples/Basic/partitions.csv) to the project root. The first build uses Python 3 and Git to fetch and patch the pinned headers. To build the included [Basic sketch](examples/Basic/Basic.ino), run `pio run -e basic` in this repository. For the [Eduroam sketch](examples/Eduroam/Eduroam.ino), clone [ESP32Eduroam](https://github.com/artur-panek/esp32-eduroam) alongside this repository and run `pio run -d examples/Eduroam`.
@@ -34,7 +36,7 @@ Copy [partitions.csv](examples/Basic/partitions.csv) to the project root. The fi
 ### Arduino IDE
 
 1. In Boards Manager, install **esp32 by Espressif Systems 3.3.12**. Select **ESP32 Dev Module** and **Huge APP (3MB No OTA/1MB SPIFFS)** for a board with 4 MB flash.
-2. Download [ESP32OpenVPN-1.0.0.zip](https://github.com/artur-panek/esp32-openvpn/releases/download/v1.0.0/ESP32OpenVPN-1.0.0.zip) and install it through **Sketch → Include Library → Add .ZIP Library**. Use the release ZIP rather than GitHub's source archive; the release includes the required upstream headers.
+2. Download [ESP32OpenVPN-1.0.0.zip](https://github.com/sidelobe-labs/esp32-openvpn/releases/download/v1.0.0/ESP32OpenVPN-1.0.0.zip) and install it through **Sketch → Include Library → Add .ZIP Library**. Use the release ZIP rather than GitHub's source archive; the release includes the required upstream headers.
 3. Open **File → Examples → ESP32OpenVPN → Basic** and save a copy. Keep `build_opt.h` and `partitions.csv` beside the sketch. The **Eduroam** example also requires [ESP32Eduroam](https://github.com/artur-panek/esp32-eduroam).
 
 ## Configure the examples
@@ -122,6 +124,8 @@ Run `sh tests/run_native.sh` for socket and clock tests, and `python3 -m unittes
 
 Original code is [MIT licensed](LICENSE). Bundled headers and source patches retain their [upstream licenses](THIRD_PARTY.md).
 
-## Support and Warranty
+## Reporting issues
 
-lmao
+Use [GitHub Issues](https://github.com/sidelobe-labs/esp32-openvpn/issues) for reproducible bugs. Include the board, Arduino-ESP32 version and relevant serial output. Remove credentials and private connection details before posting; never attach client keys, certificates, VPN profiles or Wi-Fi passwords.
+
+The project is maintained on a best-effort basis and is provided without warranty. See [LICENSE](LICENSE).

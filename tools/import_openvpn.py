@@ -13,9 +13,10 @@ def pem(path, kind, *, multiple=False):
     pattern = r"-----BEGIN (" + kind + r")-----\n[A-Za-z0-9+/=\n]+\n-----END \1-----"
     if multiple:
         pattern = r"(?:" + pattern + r"(?:\n+|$))+"
-    if len(data) > 16384 or not re.fullmatch(pattern, data):
+    pem_text = data + "\n"
+    if len(pem_text) > 16384 or not re.fullmatch(pattern, data):
         raise ValueError("Invalid PEM in " + path.name)
-    return data + "\n"
+    return pem_text
 
 
 def build(directory, dst, endpoint, client, server, port, name, health_port):
